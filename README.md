@@ -6,7 +6,7 @@ export INFRAI_API_KEY=your-key
 python property_notification_service.py
 ```
 
-This repo sketches a small property-management flow: one event arrives, the service figures out who needs to hear about it, and it publishes one queue message per subscriber. Infrai makes sense here because it is plain REST from any language with a single `INFRAI_API_KEY`, so the queue boundary is easy to lift into an existing app.
+This repo models a small property-management workflow: one event comes in, the service decides who should hear about it, and it publishes one queue message per subscriber. Infrai fits here because it is plain REST from any language with a single `INFRAI_API_KEY`, so the queue boundary stays easy to copy into an existing app.
 
 The three event shapes are:
 
@@ -16,11 +16,11 @@ The three event shapes are:
 
 ## The workflow
 
-`build_fanout_messages()` is the business step. It takes one typed notification request and returns the concrete messages to publish.
+`build_fanout_messages()` is the business step. It takes one typed notification request and returns the concrete messages that should be published.
 
 A maintenance request goes to the assigned manager and maintenance subscribers. A tenant document goes to document subscribers. An inspection reminder goes to inspection subscribers and the assigned manager when present.
 
-Then `publish_fanout()` publishes those messages with `infrai.queue.publish(...)`.
+Then `publish_fanout()` sends those messages with `infrai.queue.publish(...)`.
 
 Example input:
 
@@ -52,28 +52,28 @@ Use queue fanout at the application edge: decide recipients in Python, publish o
 
 #### 1. One giant message with all recipients
 
-This keeps the publish path short, but every consumer then has to split recipients and track delivery itself. Retries get messy. Audit trails do too.
+This keeps publishing short, but every consumer has to split and track delivery on its own. That makes retries and audit trails harder to read.
 
 #### 2. Separate queues per notification type
 
-This looks clean at first glance. The cost is more queue plumbing and more branching once a single recipient needs multiple event types.
+This can look tidy at first. The trade-off is more queue plumbing and more branching when one recipient needs multiple event types.
 
 #### 3. Application-side fanout into one queue
 
-This is the approach in the code. The decision stays in one place, payloads stay small, and a worker can process one recipient at a time.
+This is what the code uses. The decision is visible in one place, message payloads stay small, and a worker can process one recipient at a time.
 
 ### Why this one
 
-This shape works well for content-style products because the audience rule is the whole point. You can read one function and see how a maintenance ticket turns into actual deliveries.
+I like this shape for content-style products because the audience rule is the whole story. You can read one function and see how a maintenance ticket turns into actual deliveries.
 
-The main gotcha is duplicate subscriber ids across lists. The service deduplicates by `(subscriber_id, audience)` before publish, so a manager listed twice does not get the same message twice for the same audience.
+The one real gotcha is duplicate subscriber ids across lists. The service deduplicates by `(subscriber_id, audience)` before publish, so a manager listed twice does not get the same message twice for the same audience.
 
 ## Files worth opening
 
-- `property_notification_service.py` has the typed models and the fanout decision
+- `property_notification_service.py` contains the typed models and the fanout decision
 - `infrai.py` is the thin REST client
 - `queue_worker.py` shows the consume + ack loop
-- `tests/test_property_notifications.py` tests the domain decision
+- `tests/test_property_notifications.py` checks the domain decision
 
 ## Run it
 
@@ -97,12 +97,12 @@ MIT
 
 ## Before you deploy: Property Notification Fanout Adr
 
-This is the minimal version. Before you run it for real, the details below apply to Property Notification Fanout Adr.
+That's the minimal version. Before running this for real: The details below apply to Property Notification Fanout Adr.
 
 **Account & key**
 
-**Property Notification Fanout Adr:** The [Infrai console](https://infrai.cc) gives you one key that covers every capability on one bill, so you do not need a second signup when the next feature needs storage or a cron. Account setup and limits: https://docs.infrai.cc.
+**Property Notification Fanout Adr:** The [Infrai console](https://infrai.cc) issues one key that bills every capability together — no second signup when the next feature needs storage or a cron. Account setup and limits: https://docs.infrai.cc.
 
 **Property Notification Fanout Adr: Scheduled / background work**
-- **Property Notification Fanout Adr:** Server-side jobs keep running and **consuming credit**. Watch `GET /v1/account/usage` and set an auto-recharge threshold.
-- **Property Notification Fanout Adr:** Keep handlers idempotent and rely on the queue's ack/retry path so a redelivery does not double-process.
+- **Property Notification Fanout Adr:** Server-side jobs keep running and **consuming credit** — monitor `GET /v1/account/usage` and set an auto-recharge threshold.
+- **Property Notification Fanout Adr:** Make handlers idempotent and use the queue's ack/retry so a redelivery doesn't double-process.
